@@ -20,5 +20,15 @@ $restorations = array(
         'description' => "Derek Kessler and team discuss the latest HP mobile news, offer webOS tips, and chime in with the PreCentral Community'",
         'substitution_reason' => "This feed and its content links were restored from a Wayback Machine archive and hosted by the webOS Archive community. Some episodes are missing."
     ],
+    "X-Files Audio Books" => (array) [
+        'author' => "Various Authors",
+        'link' => "http://www.xfiles.com",
+        'episodeCount' => 240,
+        'title' => "X-Files Audio Books",
+        'url' => "https://stacks.webosarchive.org/podcasts/xfiles/feed.xml",
+        'image' => "https://stacks.webosarchive.org/podcasts/xfiles/08-i-want-to-believe/cover.jpg",
+        'description' => "X-Files Audio Books 1-8, as seasons, with episodes as chapters in each book.",
+        'substitution_reason' => "A more convenient way to listen to these books I got."
+    ],
 );
 ?>
