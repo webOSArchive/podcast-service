@@ -7,7 +7,7 @@
  *                            title  number of the next older episode, or 0
  *                            and the others             AUDIO  title  date  seconds
  *   ?a=notes&f=FEED&e=3      the notes of episode 3, as text
- *   ?a=play&u=AUDIO          get an episode ready to play. Answers at once; ask again until
+ *   ?a=play&u=AUDIO[&q=clear] get an episode ready to play. Answers at once; ask again until
  *                            it says "ready" or "failed":
  *                            state  ID  seconds ready so far  total seconds, or 0  message
  *   ?a=audio&i=ID&s=60&l=10  the sound from second 60, at most 10 seconds
@@ -17,10 +17,12 @@
  * Connections can end early, so every answer, sound too, ends with a line feed: the app
  * asks again when that is missing.
  *
- * The sound is IMA ADPCM as QuickTime has it (34 bytes for 64 samples), mono, 10752
- * samples per second, which Newton OS 2.1 plays with its built-in codec. A second is
- * exactly 168 blocks, 5712 bytes, so an hour is about 20 MB. (GSM would be a quarter of
- * that, but garbles anything that isn't one clear voice.) newton-encode.sh makes it, in
+ * The sound is IMA ADPCM as QuickTime has it (34 bytes for 64 samples), mono, which
+ * Newton OS 2.1 plays with its built-in codec. There are two qualities:
+ *   light  10752 samples, 168 blocks, 5712 bytes per second; about 20 MB per hour
+ *   clear  21504 samples, 336 blocks, 11424 bytes per second; IDs start with "c"
+ * The Newton's own rate is 21600, so more would be wasted. (GSM would be smaller
+ * still, but garbles anything that isn't one clear voice.) newton-encode.sh makes it, in
  * the background; the app may start playing while the state is still "converting".
  *
  * The files live in cache/ and start with "newton-". podcast-cleanup.sh removes what
@@ -33,7 +35,7 @@ const APP_RESULTS = 15;
 const APP_EPISODES = 15;
 const APP_MAX_EPISODES = 500;      // tiny.php's own limit
 const APP_NOTES = 3000;            // characters
-const APP_SECOND = 5712;           // bytes of sound
+const APP_SECOND = 5712;           // bytes of sound, twice that when clear
 const APP_MAX_SECONDS = 30;        // per request
 const APP_MAX_JOBS = 4;            // conversions at the same time
 
@@ -85,6 +87,10 @@ function app_audio_url($code) {
 	return $url;
 }
 
+function app_second($id) {
+	return $id[0] === 'c' && strlen($id) === 33 ? 2 * APP_SECOND : APP_SECOND;
+}
+
 function app_job_file($id, $extension) {
 	return __DIR__ . '/cache/newton-' . $id . '.' . $extension;
 }
@@ -101,7 +107,7 @@ function app_state($id) {
 	$state = explode("\t", trim((string) @file_get_contents(app_job_file($id, 'state'))));
 	clearstatcache();
 	$start = is_file($sound) ? app_sound_start($sound) : 0;
-	$ready = $start ? intdiv(max(0, filesize($sound) - $start), APP_SECOND) : 0;
+	$ready = $start ? intdiv(max(0, filesize($sound) - $start), app_second($id)) : 0;
 	return ['state' => $state[0], 'total' => (int) ($state[1] ?? 0), 'message' => $state[2] ?? '', 'ready' => $ready];
 }
 
@@ -156,7 +162,8 @@ case 'notes':
 case 'play':
 	$url = app_audio_url((string) newton_param('u'));
 	if (!validate_url($url)) app_error("That is not an episode address.", 400);
-	$id = md5($url);
+	$clear = newton_param('q') === 'clear';
+	$id = ($clear ? 'c' : '') . md5($url);
 	if (!is_dir(__DIR__ . '/cache')) mkdir(__DIR__ . '/cache', 0755, true);
 	$job = app_state($id);
 	$stateFile = app_job_file($id, 'state');
@@ -171,10 +178,10 @@ case 'play':
 		if ($running >= APP_MAX_JOBS) app_send(app_line('loading', $id, 0, 0, 'Waiting for other listeners'));
 		@unlink(app_job_file($id, 'aifc'));
 		file_put_contents($stateFile, app_line('loading', 0, ''));
-		$have = __DIR__ . '/cache/' . $id . '.mp3';      // mp3.php's copy, if it has a whole one
+		$have = __DIR__ . '/cache/' . md5($url) . '.mp3';      // mp3.php's copy, if it has a whole one
 		$known = is_file($have) && filesize($have) > 0 && time() - filemtime($have) > 60 ? $have : '';
 		exec('/bin/bash ' . escapeshellarg(__DIR__ . '/newton-encode.sh') . ' ' . escapeshellarg($url) . ' '
-			. escapeshellarg(app_job_file($id, '')) . ' ' . escapeshellarg($known) . ' > /dev/null 2>&1 &');
+			. escapeshellarg(app_job_file($id, '')) . ' ' . escapeshellarg($known) . ($clear ? ' 21504' : ' 10752') . ' > /dev/null 2>&1 &');
 		$job = app_state($id);
 	}
 	if ($usable) {
@@ -185,7 +192,7 @@ case 'play':
 
 case 'audio':
 	$id = (string) newton_param('i');
-	if (!preg_match('/^[0-9a-f]{32}$/', $id)) app_error("That is not an episode.", 400);
+	if (!preg_match('/^c?[0-9a-f]{32}$/', $id)) app_error("That is not an episode.", 400);
 	$from = validate_numeric_input(newton_param('s') ?? 0, 0, 360000);
 	$length = validate_numeric_input(newton_param('l') ?? 10, 1, APP_MAX_SECONDS);
 	$sound = app_job_file($id, 'aifc');
@@ -196,8 +203,8 @@ case 'audio':
 		@touch($sound);
 		@touch(app_job_file($id, 'state'));
 	}
-	$bytes = min($length, $job['ready'] - $from) * APP_SECOND;
-	app_send(file_get_contents($sound, false, null, app_sound_start($sound) + $from * APP_SECOND, $bytes) . "\n", 200, 'audio/x-adpcm');
+	$bytes = min($length, $job['ready'] - $from) * app_second($id);
+	app_send(file_get_contents($sound, false, null, app_sound_start($sound) + $from * app_second($id), $bytes) . "\n", 200, 'audio/x-adpcm');
 
 default:
 	app_error("What would you like?", 400);

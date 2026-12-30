@@ -1,12 +1,12 @@
 #!/bin/bash
 # Fetch an episode and turn it into IMA sound for the Newton app. Started by newtonapp.php.
-#   newton-encode.sh URL OUTPUT-PREFIX [FILE-WE-ALREADY-HAVE]
+#   newton-encode.sh URL OUTPUT-PREFIX FILE-WE-ALREADY-HAVE-OR-EMPTY SAMPLES-PER-SECOND
 # Writes PREFIXaifc (grows while converting) and PREFIXstate ("state<tab>seconds<tab>message").
 #
 # Needs curl and ffmpeg. If they are in an unusual place, newton-config.sh next to this
 # script can set PATH.
 
-url="$1"; out="$2"; have="$3"
+url="$1"; out="$2"; have="$3"; rate="${4:-10752}"
 here="$(cd "$(dirname "$0")" && pwd)"
 export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
 [ -f "$here/newton-config.sh" ] && . "$here/newton-config.sh"
@@ -40,9 +40,9 @@ total=${total%%.*}
 case "$total" in ''|*[!0-9]*) total=0; fail "This episode has no sound to play";; esac
 state converting ""
 
-# For a small speaker: no rumble, and even loudness
-ffmpeg -nostdin -v error -i "file:$source_file" -map 0:a:0 -ac 1 -ar 10752 \
-	-af 'highpass=f=120,dynaudnorm=f=250:g=15' -map_metadata -1 -c:a adpcm_ima_qt -flush_packets 1 -f aiff - > "${out}aifc" \
+# For a small speaker: no rumble, and even loudness, but not so even that pauses get noisy
+ffmpeg -nostdin -v error -i "file:$source_file" -map 0:a:0 -ac 1 -ar "$rate" \
+	-af 'highpass=f=120,dynaudnorm=f=400:g=21:m=4:p=0.9' -map_metadata -1 -c:a adpcm_ima_qt -flush_packets 1 -f aiff - > "${out}aifc" \
 	|| fail "The episode could not be converted"
 
 [ -s "${out}aifc" ] || fail "The episode has no sound"
