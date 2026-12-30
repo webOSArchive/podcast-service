@@ -165,6 +165,14 @@ else {  //XML RESPONSE
         $thedocument->getElementsByTagName('title')->item(0)->nodeValue = str_replace("[*TITLE*]", $useTitle, $thedocument->getElementsByTagName('title')->item(0)->nodeValue);
     }
 
+    //shorten the list of items (first, so the steps below have less to do)
+    //  Uses a copy of the list: PHP searches the live one again after every removal,
+    //  which took up to half a minute for feeds with thousands of items
+    $items = iterator_to_array($thedocument->getElementsByTagName('item'), false);
+    foreach (array_slice($items, $maxItems) as $el) {
+        $el->parentNode->removeChild($el);
+    }
+
     //determine if the tiny client will need help with the images
     $list = $thedocument->getElementsByTagNameNS('http://www.itunes.com/dtds/podcast-1.0.dtd', 'image');
     for ($i = $list->length; --$i >= 0; ) {
@@ -194,15 +202,6 @@ else {  //XML RESPONSE
     $list = removeXMLNodes($cleanup);
     //$cleanup = removeXMLNodes($thedocument->getElementsByTagNameNS('http://www.itunes.com/dtds/podcast-1.0.dtd', '*'));
 
-    //shorten the list of items
-    $list = $thedocument->getElementsByTagName('item');
-    for ($i = $list->length; --$i >= 0; ) {
-        $el = $list->item($i);
-        if ($i >= $maxItems) {
-            $el->parentNode->removeChild($el);
-        }
-    }
-
     //determine if the tiny client will need help with the enclosed mp3 file
     //TODO: exclude non-audio items
     $list = $thedocument->getElementsByTagName('enclosure');
@@ -227,8 +226,7 @@ else {  //XML RESPONSE
 
 function removeXMLNodes(&$list)
 {
-    for ($i = $list->length; --$i >= 0; ) {
-        $el = $list->item($i);
+    foreach (iterator_to_array($list, false) as $el) {
         $el->parentNode->removeChild($el);
     }
 }
