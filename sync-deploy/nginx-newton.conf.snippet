@@ -15,3 +15,26 @@ location = /newton {
 location ~ "^/n[0-9a-v]{5}$" {
     rewrite "^/n([0-9a-v]{5})$" /newton.php?k=$1 last;
 }
+
+# The Newton podcast app fetches sound in many small pieces, so it needs a higher limit
+# than the other pages: with req_show it gets 503 answers, and the sound stops.
+#
+# STEP 1, OUTSIDE `server { ... }`: this block needs its own zone. Find the line that
+# creates req_show with `grep -rn limit_req_zone /etc/nginx`, and add this one right
+# below it, without the leading "#":
+#
+#     limit_req_zone $binary_remote_addr zone=newton_app:1m rate=20r/s;
+#
+# Without it, `nginx -t` says: zero size shared memory zone "newton_app".
+# (It is commented out here because it isn't allowed inside `server`, where the rest
+# of this file goes.)
+#
+# STEP 2, inside `server { ... }`: the block below. An exact address like this one wins
+# over `location ~ \.php$`, wherever it stands.
+
+location = /newtonapp.php {
+    limit_req zone=newton_app burst=40 nodelay;
+    fastcgi_read_timeout 120;
+    include snippets/fastcgi-php.conf;
+    fastcgi_pass unix:/var/run/php/php-fpm.sock;
+}
