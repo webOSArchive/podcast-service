@@ -16,6 +16,7 @@ Create a writable folder (or symlink) called `cache` for the service to write to
 * sudo apt install php-xml
 * sudo apt install php-gd
 * sudo apt install php-curl
+* sudo apt install ffmpeg curl (only for the Newton podcast app: newtonapp.php converts episodes in the background, so PHP must be allowed to use `exec`)
 
 # Optional Prerequisites (if enabled in secrets.php)
 
