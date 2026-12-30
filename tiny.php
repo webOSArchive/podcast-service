@@ -49,6 +49,9 @@ if (empty($safeCacheID)) {
 }
 $path = $path . "/" . $safeCacheID . ".xml";
 
+//Longer feeds are cut off here, see below
+$maxFeedSize = 10*1024*1024;
+
 //Fetch the file or use cache -- but dump cache if too old or cache is disabled
 if (file_exists($path) && ((time()-filemtime($path) > 24 * 3600 || !$cache)) || filesize($path) < 1) {
     // file older than 24 hours
@@ -63,13 +66,25 @@ if (!file_exists($path)) {
         ]
     ]);
     
-    $feedData = file_get_contents($url, false, $context, 0, 10*1024*1024);
+    $feedData = file_get_contents($url, false, $context, 0, $maxFeedSize);
     if ($feedData === false) {
         header($_SERVER["SERVER_PROTOCOL"] . " 502 Bad Gateway");
         die("Unable to fetch feed");
     }
     
     file_put_contents($path, $feedData);
+}
+
+//A feed that was cut off isn't valid XML: end it after the last complete item.
+//  (Also repairs files that were cached before this check existed)
+clearstatcache();
+if (filesize($path) >= $maxFeedSize) {
+    $feedData = file_get_contents($path);
+    $lastItem = strrpos($feedData, "</item>");
+    if (strpos(substr($feedData, -200), "</rss>") === false && $lastItem !== false) {
+        file_put_contents($path, substr($feedData, 0, $lastItem) . "</item></channel></rss>");
+    }
+    unset($feedData);
 }
 
 //Try to load the remote file
