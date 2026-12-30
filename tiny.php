@@ -59,7 +59,7 @@ if (!file_exists($path)) {
         'http' => [
             'timeout' => 30,
             'method' => 'GET',
-            'header' => 'User-Agent: webOSPodcastDirectory/1.0\r\n'
+            'header' => "User-Agent: webOSPodcastDirectory/1.0\r\n"
         ]
     ]);
     

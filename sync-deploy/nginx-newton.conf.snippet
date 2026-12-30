@@ -1,0 +1,17 @@
+# nginx: short addresses for the Newton pages (newton.php).
+#
+# Add these blocks inside the existing `server { ... }` for podcasts.webosarchive.org,
+# next to `location /sync/`. The existing `location ~ \.php$` block executes newton.php.
+#
+# /newton       the page to open on a Newton
+# /nCODE?...    its links. The Courier browser tells cached pages apart by the first 39
+#               characters of the address only, so each link starts with its own code.
+#
+# nginx appends the original query string, so ?q= and ?f= are kept.
+
+location = /newton {
+    rewrite ^ /newton.php?k=home last;
+}
+location ~ "^/n[0-9a-v]{5}$" {
+    rewrite "^/n([0-9a-v]{5})$" /newton.php?k=$1 last;
+}
